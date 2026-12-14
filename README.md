@@ -27,3 +27,8 @@ npm run build      # Build production static bundle into ./out
 Deploy directly on **Vercel**, **Cloudflare Pages**, or **Netlify**:
 - Connect your GitHub repository (or upload the generated `out/` folder from `npm run build`).
 - Add your custom domain (e.g. `syamrasoi.in`) in the hosting dashboard — SSL/HTTPS is provisioned automatically for free.
+
+## Contributors
+
+- **Yash Mahajan** ([@yaassshhhhh](https://github.com/yaassshhhhh))
+- **Harshitha Patni** ([@harshithapatni](https://github.com/harshithapatni))
