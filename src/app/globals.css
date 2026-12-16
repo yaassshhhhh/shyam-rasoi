@@ -3130,7 +3130,7 @@ button {
   }
 }
 
-@media (max-width: 720px) {
+@media (max-width: 900px) {
   .edem-nav-links {
     display: none;
     position: absolute;
@@ -3154,6 +3154,25 @@ button {
   .edem-mobile-toggle {
     display: inline-flex;
   }
+
+  .edem-nav-call-btn,
+  .edem-nav-order-btn {
+    display: none;
+  }
+
+  .edem-nav-call-mobile {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    color: #f4b860;
+    font-weight: 600;
+    padding-top: 0.4rem;
+    border-top: 1px solid rgba(248, 245, 238, 0.12);
+    width: 100%;
+  }
+}
+
+@media (max-width: 720px) {
 
   .edem-hero {
     min-height: auto;
@@ -6939,5 +6958,264 @@ button {
   .hero-chapter-pill {
     padding: 0.3rem 0.56rem;
     font-size: 0.65rem;
+  }
+}
+
+/* ==========================================================================
+   Full-Site Mobile Responsiveness Polish (All Pages, Cards, Drawers & POS)
+   ========================================================================== */
+.customer-theme {
+  overflow-x: clip;
+}
+
+.edem-brand {
+  min-width: 0;
+}
+
+.edem-brand-wordmark {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.edem-nav-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  flex-shrink: 0;
+}
+
+.dish-body {
+  min-width: 0;
+  width: 100%;
+}
+
+@media (max-width: 768px) {
+  .edem-header {
+    padding: 0.72rem 0;
+  }
+
+  .edem-nav-inner {
+    gap: 0.6rem;
+  }
+
+  .edem-brand-wordmark {
+    font-size: clamp(1.28rem, 5.2vw, 1.65rem);
+  }
+
+  .section-head {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.9rem;
+    margin-bottom: 1.5rem;
+  }
+
+  .scroll-hero-tagline {
+    padding-inline: 0.35rem;
+    font-size: 0.88rem;
+  }
+
+  .scroll-hero-actions-centered {
+    width: 100%;
+    max-width: 340px;
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .scroll-hero-actions-centered > * {
+    width: 100%;
+    justify-content: center;
+  }
+
+  .menu-grid .dish-card {
+    align-items: flex-start;
+  }
+
+  .menu-grid .dish-top {
+    gap: 0.45rem;
+    margin-bottom: 0.25rem;
+  }
+
+  .menu-grid .dish-name {
+    font-size: 0.95rem;
+  }
+
+  .menu-grid .portion-pills {
+    gap: 0.3rem;
+    margin-top: 0.45rem;
+  }
+
+  .menu-grid .portion-pill {
+    font-size: 0.7rem;
+    padding: 0.2rem 0.45rem;
+  }
+
+  .menu-grid .dish-card-footer {
+    flex-wrap: wrap;
+    gap: 0.45rem;
+    margin-top: 0.6rem;
+    padding-top: 0.55rem;
+  }
+
+  .order-banner {
+    padding: 1.5rem 1.15rem;
+    gap: 1.35rem;
+  }
+
+  .btn-order-lg {
+    padding: 0.85rem 1.1rem;
+    font-size: 0.92rem;
+  }
+
+  .about-portrait-frame {
+    max-width: 100%;
+  }
+
+  .visit-map-wrap iframe {
+    height: 240px;
+  }
+
+  .site-footer {
+    padding: 2.25rem 0 5.5rem;
+  }
+
+  .footer-inner {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 1.25rem;
+  }
+
+  .footer-brand {
+    align-items: flex-start;
+  }
+
+  .footer-links {
+    gap: 0.65rem 1.1rem;
+    font-size: 0.84rem;
+  }
+
+  .footer-bottom-bar {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.5rem;
+  }
+
+  /* POS & Bill mobile usability */
+  .pos-topbar {
+    padding: 0.65rem 0.85rem;
+  }
+
+  .pos-tabs {
+    width: 100%;
+    overflow-x: auto;
+    flex-wrap: nowrap;
+    padding-bottom: 0.2rem;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .pos-tabs .tab-btn {
+    flex-shrink: 0;
+  }
+
+  .pos-shell {
+    padding: 0 0.75rem 3rem;
+  }
+
+  .pos-card {
+    padding: 0.9rem;
+  }
+
+  .bill-page-toolbar,
+  .bill-page-whatsapp {
+    padding: 0.65rem 0.8rem;
+  }
+
+  .receipt-paper.receipt-a4 {
+    padding: 0.95rem;
+    font-size: 12px;
+    overflow-x: auto;
+  }
+}
+
+@media (max-width: 520px) {
+  .container {
+    width: min(100% - 1.5rem, var(--container));
+  }
+
+  .menu-more-bar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .menu-more-bar > * {
+    width: 100%;
+    justify-content: center;
+  }
+
+  .cart-drawer {
+    width: 100vw;
+    border-left: none;
+  }
+
+  .cart-toggle-3 {
+    gap: 0.32rem;
+  }
+
+  .cart-toggle-btn {
+    font-size: 0.74rem;
+    padding: 0.52rem 0.25rem;
+  }
+
+  .cart-item-top {
+    flex-wrap: wrap;
+    gap: 0.45rem;
+  }
+
+  .pos-menu-grid {
+    grid-template-columns: repeat(auto-fill, minmax(145px, 1fr));
+    gap: 0.6rem;
+  }
+}
+
+@media (max-width: 420px) {
+  .menu-grid .dish-media {
+    width: 78px;
+    height: 78px;
+  }
+
+  .about-counter-val {
+    font-size: clamp(1.25rem, 6vw, 1.65rem);
+  }
+
+  .about-counter-label {
+    font-size: 0.68rem;
+  }
+
+  .order-success-row {
+    grid-template-columns: 1fr;
+  }
+
+  .mob-circular-plate {
+    width: 196px;
+    height: 196px;
+  }
+
+  .mob-peek-plate {
+    width: 124px;
+    height: 124px;
+    margin-top: -70px;
+  }
+
+  .mob-detail-left {
+    width: min(74%, 248px);
+    padding: 0.8rem;
+  }
+
+  .mob-detail-title {
+    font-size: 1.38rem;
+  }
+
+  .mob-list-right {
+    min-width: 78px;
   }
 }
