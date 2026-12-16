@@ -14,6 +14,8 @@ export interface GroupedMenuDish {
   image: string;
   bestseller: boolean;
   jainAvailable: boolean;
+  rating?: number;
+  reviewsCount?: number;
   variants: MenuVariant[];
 }
 
@@ -61,6 +63,8 @@ export function groupMenuDishes(items: MenuItem[]): GroupedMenuDish[] {
         image: item.image,
         bestseller: item.bestseller,
         jainAvailable: item.jainAvailable,
+        rating: item.rating,
+        reviewsCount: item.reviewsCount,
         variants: [{ id: item.id, label: portionLabel, price: item.price }]
       });
     }

@@ -1,8 +1,11 @@
 "use client";
 
-import { useEffect } from "react";
-import { formatINR } from "@/lib/billing";
-import type { OrderRecord, RestaurantSettings } from "@/types/restaurant";
+import Link from "next/link";
+import { useEffect, useState } from "react";
+import { Download, ExternalLink, MessageCircle, Printer, X } from "lucide-react";
+import { BillPaper, downloadOrderHtml, type PrintFormat } from "@/components/BillPaper";
+import { buildWhatsAppShareUrl } from "@/lib/billing";
+import type { KotTicket, OrderRecord, RestaurantSettings } from "@/types/restaurant";
 
 export type PrintMode = "kot" | "bill";
 
@@ -10,6 +13,7 @@ interface PrintTicketModalProps {
   mode: PrintMode;
   order: OrderRecord;
   settings: RestaurantSettings;
+  kotTicket?: KotTicket;
   onClose: () => void;
 }
 
@@ -17,10 +21,21 @@ export function PrintTicketModal({
   mode,
   order,
   settings,
+  kotTicket,
   onClose
 }: PrintTicketModalProps) {
+  const [format, setFormat] = useState<PrintFormat>("80mm");
+  const [waPhone, setWaPhone] = useState(order.customerPhone || "");
+
   useEffect(() => {
-    const cleanup = () => document.body.classList.remove("printing-ticket");
+    setWaPhone(order.customerPhone || "");
+  }, [order.id, order.customerPhone]);
+
+  useEffect(() => {
+    const cleanup = () => {
+      document.body.classList.remove("printing-ticket");
+      document.body.classList.remove("printing-a4");
+    };
     window.addEventListener("afterprint", cleanup);
     return () => {
       cleanup();
@@ -30,10 +45,15 @@ export function PrintTicketModal({
 
   const triggerPrint = () => {
     document.body.classList.add("printing-ticket");
+    if (mode === "bill" && format === "a4") {
+      document.body.classList.add("printing-a4");
+    } else {
+      document.body.classList.remove("printing-a4");
+    }
     window.print();
   };
 
-  const halfGst = (order.totals.gstRate / 2).toFixed(1).replace(/\.0$/, "");
+  const activeKotNo = kotTicket?.kotNo || order.kotNo;
 
   return (
     <div
@@ -45,176 +65,90 @@ export function PrintTicketModal({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="modal-card">
-        <div
-          className="no-print"
-          style={{
-            display: "flex",
-            justifyContent: "space-between",
-            alignItems: "center",
-            marginBottom: "0.85rem"
-          }}
-        >
-          <strong>
-            {mode === "kot"
-              ? `Kitchen Order Ticket — ${order.kotNo}`
-              : `Customer GST Bill — ${order.billNo}`}
-          </strong>
-          <div style={{ display: "flex", gap: "0.5rem" }}>
+      <div className={`modal-card ${mode === "bill" && format === "a4" ? "modal-card-a4" : ""}`}>
+        <div className="modal-toolbar no-print">
+          <div>
+            <strong>
+              {mode === "kot"
+                ? `Kitchen Order Ticket — ${activeKotNo}`
+                : `GST Bill — ${order.billNo}`}
+            </strong>
+          </div>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: "0.45rem", alignItems: "center" }}>
+            {mode === "bill" && (
+              <div className="print-format-switch" role="group" aria-label="Print size">
+                <button
+                  type="button"
+                  className={format === "80mm" ? "active" : ""}
+                  onClick={() => setFormat("80mm")}
+                >
+                  80mm
+                </button>
+                <button
+                  type="button"
+                  className={format === "a4" ? "active" : ""}
+                  onClick={() => setFormat("a4")}
+                >
+                  A4
+                </button>
+              </div>
+            )}
             <button type="button" className="btn btn-sm btn-primary" onClick={triggerPrint}>
-              Print Now
+              <Printer size={14} aria-hidden="true" /> Print
             </button>
-            <button type="button" className="btn btn-sm btn-outline" onClick={onClose}>
-              Close
+            <button
+              type="button"
+              className="btn btn-sm btn-outline"
+              onClick={() => downloadOrderHtml(order, settings, mode, kotTicket)}
+            >
+              <Download size={14} aria-hidden="true" /> Download
+            </button>
+            <button
+              type="button"
+              className="btn btn-sm btn-outline"
+              onClick={onClose}
+              aria-label="Close modal"
+            >
+              <X size={14} />
             </button>
           </div>
         </div>
 
-        {mode === "kot" ? (
-          <div className="receipt-paper">
-            <div className="receipt-center">
-              <strong style={{ fontSize: "15px" }}>{settings.name}</strong>
-              <br />
-              <strong>*** KITCHEN ORDER TICKET (KOT) ***</strong>
-            </div>
-            <hr className="receipt-hr" />
-            <div>
-              <strong>KOT #:</strong> {order.kotNo}
-            </div>
-            <div>
-              <strong>Date:</strong> {order.createdAt}
-            </div>
-            <div>
-              <strong>Type:</strong> {order.orderType}{" "}
-              {order.orderType === "Dine-In" ? `| Table ${order.tableNo}` : ""}
-            </div>
-            <div>
-              <strong>Waiter:</strong> {order.waiterName}
-            </div>
-            <div>
-              <strong>Guest:</strong> {order.customerName}
-            </div>
-            <hr className="receipt-hr" />
-            <table className="receipt-table">
-              <thead>
-                <tr>
-                  <th style={{ textAlign: "left" }}>ITEM</th>
-                  <th className="receipt-right">QTY</th>
-                </tr>
-              </thead>
-              <tbody>
-                {order.items.map((it) => (
-                  <tr key={it.id}>
-                    <td>{it.name}</td>
-                    <td className="receipt-right">
-                      <strong>{it.qty}</strong>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-            {order.notes && (
-              <>
-                <hr className="receipt-hr" />
-                <div>
-                  <strong>KITCHEN NOTE:</strong> {order.notes}
-                </div>
-              </>
-            )}
-            <hr className="receipt-hr" />
-            <div className="receipt-center">PURE VEG KITCHEN • NO PRICES ON KOT</div>
-          </div>
-        ) : (
-          <div className="receipt-paper">
-            <div className="receipt-center">
-              <strong style={{ fontSize: "16px" }}>{settings.name}</strong>
-              <br />
-              <span>100% Pure Vegetarian Restaurant</span>
-              <br />
-              <span>{settings.address}</span>
-              <br />
-              <span>Ph: {settings.phone}</span>
-              <br />
-              <span>
-                GSTIN: {settings.gstin} | FSSAI: {settings.fssai}
-              </span>
-            </div>
-            <hr className="receipt-hr" />
-            <div>
-              <strong>TAX INVOICE</strong> ({order.billNo})
-            </div>
-            <div>
-              <strong>Date:</strong> {order.createdAt}
-            </div>
-            <div>
-              <strong>Order:</strong> {order.orderType}{" "}
-              {order.orderType === "Dine-In" ? `| Table ${order.tableNo}` : ""}
-            </div>
-            <div>
-              <strong>Customer:</strong> {order.customerName} | <strong>Waiter:</strong>{" "}
-              {order.waiterName}
-            </div>
-            <hr className="receipt-hr" />
-            <table className="receipt-table">
-              <thead>
-                <tr>
-                  <th style={{ textAlign: "left" }}>ITEM</th>
-                  <th className="receipt-right">QTY</th>
-                  <th className="receipt-right">RATE</th>
-                  <th className="receipt-right">AMT</th>
-                </tr>
-              </thead>
-              <tbody>
-                {order.items.map((it) => (
-                  <tr key={it.id}>
-                    <td>{it.name}</td>
-                    <td className="receipt-right">{it.qty}</td>
-                    <td className="receipt-right">{it.price}</td>
-                    <td className="receipt-right">{(it.price * it.qty).toFixed(2)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-            <hr className="receipt-hr" />
-            <table className="receipt-table">
-              <tbody>
-                <tr>
-                  <td>Subtotal</td>
-                  <td className="receipt-right">{formatINR(order.totals.subtotal)}</td>
-                </tr>
-                {order.totals.discount > 0 && (
-                  <tr>
-                    <td>
-                      Discount{" "}
-                      {order.totals.couponCode ? `(${order.totals.couponCode})` : ""}
-                    </td>
-                    <td className="receipt-right">- {formatINR(order.totals.discount)}</td>
-                  </tr>
-                )}
-                <tr>
-                  <td>CGST @ {halfGst}%</td>
-                  <td className="receipt-right">{formatINR(order.totals.cgst)}</td>
-                </tr>
-                <tr>
-                  <td>SGST @ {halfGst}%</td>
-                  <td className="receipt-right">{formatINR(order.totals.sgst)}</td>
-                </tr>
-                <tr>
-                  <td>
-                    <strong>GRAND TOTAL</strong>
-                  </td>
-                  <td className="receipt-right">
-                    <strong>{formatINR(order.totals.grandTotal)}</strong>
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-            <hr className="receipt-hr" />
-            <div className="receipt-center">
-              Thank you for dining at {settings.name}!
-              <br />
-              Visit us online: {settings.domain}
-            </div>
+        <BillPaper
+          mode={mode}
+          order={order}
+          settings={settings}
+          format={mode === "bill" ? format : "80mm"}
+          kotTicket={kotTicket}
+        />
+
+        {mode === "bill" && (
+          <div className="modal-whatsapp-bar no-print">
+            <input
+              type="tel"
+              className="pos-input"
+              value={waPhone}
+              onChange={(e) => setWaPhone(e.target.value)}
+              placeholder="Customer WhatsApp (10-digit)"
+              aria-label="Customer WhatsApp number"
+            />
+            <a
+              href={buildWhatsAppShareUrl(order, settings, waPhone)}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="btn btn-sm btn-wa-share"
+            >
+              <MessageCircle size={14} aria-hidden="true" />
+              WhatsApp Bill
+            </a>
+            <Link
+              href={`/bill?id=${encodeURIComponent(order.id)}`}
+              className="btn btn-sm btn-outline"
+              onClick={onClose}
+            >
+              <ExternalLink size={14} aria-hidden="true" />
+              Bill Page
+            </Link>
           </div>
         )}
       </div>

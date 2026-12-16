@@ -3,30 +3,82 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
-import { Instagram, Phone } from "lucide-react";
+import { motion } from "framer-motion";
+import {
+  CalendarCheck2,
+  Menu,
+  MessageCircle,
+  Phone,
+  ShoppingBag,
+  X
+} from "lucide-react";
 import { DEFAULT_GALLERY } from "@/data/defaults";
 import { useSyamStore } from "@/hooks/useSyamStore";
 import { formatINR, safeExternalUrl } from "@/lib/billing";
 import { groupMenuDishes } from "@/lib/menuGrouping";
-import type { GalleryItem } from "@/types/restaurant";
+import type { GalleryItem, OrderRecord } from "@/types/restaurant";
+import { CartDrawer } from "./CartDrawer";
 import { DishCard } from "./DishCard";
-import { QrCodeSvg } from "./QrCodeSvg";
+import { FloatingCartBar } from "./FloatingCartBar";
+import { PrintTicketModal, type PrintMode } from "./pos/PrintTicketModal";
+import { ReviewsSection } from "./ReviewsSection";
 import { ScrollHeroVideo } from "./ScrollHeroVideo";
-import { SignatureScrollStage } from "./SignatureScrollStage";
+import { SplashIntro } from "./SplashIntro";
+
+const MARQUEE_PHRASES = [
+  "100% PURE VEG",
+  "FRESH TANDOOR",
+  "JAIN OPTIONS",
+  "FAMILY DINING"
+];
+
+const KITCHEN_FEATURED_IDS = [
+  "sr-117", // Matar Mushroom with 2 Tandoori Roti
+  "sr-116", // Mix Veg with 2 Tandoori Roti
+  "sr-113", // Tawa Paneer with 2 Tandoori Roti
+  "sr-115", // Soya Chaap with 2 Tandoori Roti
+  "sr-112", // Paneer Bhujia with 2 Tandoori Roti
+  "sr-114"  // Tawa Chaap with 2 Tandoori Roti
+];
 
 export function CustomerWebsite() {
-  const { settings, categories, menu, offers } = useSyamStore();
+  const {
+    settings,
+    categories,
+    menu,
+    offers,
+    cart,
+    addToCart,
+    updateCartQty,
+    updateCartInstruction,
+    removeFromCart,
+    clearCart,
+    addOrder
+  } = useSyamStore();
   const searchParams = useSearchParams();
   const tableParam = searchParams.get("table");
 
   const [scrolled, setScrolled] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [cartOpen, setCartOpen] = useState(false);
+  const [ticketPreview, setTicketPreview] = useState<{
+    order: OrderRecord;
+    mode: PrintMode;
+  } | null>(null);
   const [activeCategory, setActiveCategory] = useState("All");
   const [search, setSearch] = useState("");
   const [showAllHome, setShowAllHome] = useState(false);
   const [toast, setToast] = useState("");
   const [lightboxItem, setLightboxItem] = useState<GalleryItem | null>(null);
-  const [qrUrl, setQrUrl] = useState(`https://${settings.domain}/menu`);
+
+  const cartItemCount = useMemo(
+    () => cart.reduce((sum, item) => sum + item.qty, 0),
+    [cart]
+  );
+  const cartSubtotal = useMemo(
+    () => cart.reduce((sum, item) => sum + item.price * item.qty, 0),
+    [cart]
+  );
 
   const zomatoHref = safeExternalUrl(
     settings.zomatoUrl,
@@ -40,6 +92,8 @@ export function CustomerWebsite() {
     settings.instagramUrl,
     "https://www.instagram.com/shyamrasoisagarpur27?utm_source=qr&bqrl=MWwxZHJtc2h1dDR3bw%3D%3D"
   );
+  const whatsappHref = "https://wa.me/918130555206";
+
   const logoSrc = (settings.logoUrl || "/images/logo.jpg").trim() || "/images/logo.jpg";
   const phoneHref = `tel:${settings.phone.replace(/\s+/g, "")}`;
   const instagramHandle = useMemo(() => {
@@ -50,42 +104,12 @@ export function CustomerWebsite() {
       return "@shyamrasoisagarpur27";
     }
   }, [instagramHref]);
-  const videoSrc = (settings.heroVideoUrl || "/videos/hero-scroll.mp4").trim();
 
   useEffect(() => {
-    const onScroll = () => setScrolled(window.scrollY > 30);
+    const onScroll = () => setScrolled(window.scrollY > 24);
     onScroll();
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => window.removeEventListener("scroll", onScroll);
-  }, []);
-
-  useEffect(() => {
-    if (typeof window !== "undefined" && window.location.protocol.startsWith("http")) {
-      setQrUrl(`${window.location.origin}/menu`);
-    } else {
-      setQrUrl(`https://${settings.domain || "syamrasoi.in"}/menu`);
-    }
-  }, [settings.domain]);
-
-  useEffect(() => {
-    const els = document.querySelectorAll(".reveal");
-    if (!("IntersectionObserver" in window)) {
-      els.forEach((el) => el.classList.add("is-visible"));
-      return;
-    }
-    const io = new IntersectionObserver(
-      (entries) => {
-        entries.forEach((entry) => {
-          if (entry.isIntersecting) {
-            entry.target.classList.add("is-visible");
-            io.unobserve(entry.target);
-          }
-        });
-      },
-      { threshold: 0.08 }
-    );
-    els.forEach((el) => io.observe(el));
-    return () => io.disconnect();
   }, []);
 
   const showToast = (msg: string) => {
@@ -95,16 +119,22 @@ export function CustomerWebsite() {
 
   const groupedDishes = useMemo(() => groupMenuDishes(menu), [menu]);
 
-  const bestsellers = useMemo(
-    () => groupedDishes.filter((d) => d.bestseller).slice(0, 4),
-    [groupedDishes]
-  );
+  // Show classic non-combo bestsellers first (Main Course / Biryani / Breads) instead of 6 rice combos
+  const bestsellers = useMemo(() => {
+    const nonComboBestsellers = groupedDishes.filter(
+      (d) => d.bestseller && d.category !== "Combos & Meals"
+    );
+    const comboBestsellers = groupedDishes.filter(
+      (d) => d.bestseller && d.category === "Combos & Meals"
+    );
+    return [...nonComboBestsellers, ...comboBestsellers].slice(0, 4);
+  }, [groupedDishes]);
 
   const filterTabs = useMemo(() => ["All", "Bestsellers", ...categories], [categories]);
 
   const filteredMenu = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return groupedDishes.filter((dish) => {
+    const list = groupedDishes.filter((dish) => {
       if (activeCategory === "Bestsellers" && !dish.bestseller) return false;
       if (
         activeCategory !== "All" &&
@@ -119,21 +149,41 @@ export function CustomerWebsite() {
       }
       return true;
     });
+
+    if (activeCategory === "All" && !q) {
+      const rank = new Map(KITCHEN_FEATURED_IDS.map((id, i) => [id, i]));
+      const featured: typeof list = [];
+      const rest: typeof list = [];
+      for (const dish of list) {
+        if (dish.variants.some((v) => rank.has(v.id))) {
+          featured.push(dish);
+        } else {
+          rest.push(dish);
+        }
+      }
+      featured.sort((a, b) => {
+        const aRank = rank.get(a.variants[0]?.id ?? "") ?? 999;
+        const bRank = rank.get(b.variants[0]?.id ?? "") ?? 999;
+        return aRank - bRank;
+      });
+      return [...featured, ...rest];
+    }
+
+    return list;
   }, [groupedDishes, activeCategory, search]);
 
-  const visibleMenu = useMemo(() => {
-    if (search.trim() || showAllHome) return filteredMenu;
-    return filteredMenu.slice(0, 6);
-  }, [filteredMenu, search, showAllHome]);
+  const visibleMenu = showAllHome || search.trim() ? filteredMenu : filteredMenu.slice(0, 6);
 
   const copyCoupon = (code: string) => {
     navigator.clipboard?.writeText(code).catch(() => {});
-    showToast(`Coupon ${code} copied!`);
+    showToast(`Coupon ${code} copied to clipboard`);
   };
 
   return (
-    <div className="customer-theme">
-      {/* Ultra-Minimal Edem-Style Header */}
+    <div className="customer-theme has-mobile-bar">
+      <SplashIntro logoSrc={logoSrc} brandName={settings.name} />
+
+      {/* Sticky Header turning solid with backdrop blur on scroll */}
       <header className={`edem-header ${scrolled ? "scrolled" : ""}`}>
         <div className="container edem-nav-inner">
           <a href="#top" className="edem-brand">
@@ -145,86 +195,169 @@ export function CustomerWebsite() {
 
           <nav className={`edem-nav-links ${mobileNavOpen ? "open" : ""}`} aria-label="Primary">
             <a href="#top" onClick={() => setMobileNavOpen(false)}>Home</a>
-            <a href="#signatures" onClick={() => setMobileNavOpen(false)}>About Us</a>
+            <Link href="/about" onClick={() => setMobileNavOpen(false)}>About Us</Link>
             <Link href="/menu" onClick={() => setMobileNavOpen(false)}>Menu</Link>
             <a href="#offers" onClick={() => setMobileNavOpen(false)}>Offers</a>
-            <a href="#order" onClick={() => setMobileNavOpen(false)}>Order Online</a>
-            <a href="#visit" onClick={() => setMobileNavOpen(false)}>Visit</a>
+            <a href="#reviews" onClick={() => setMobileNavOpen(false)}>Reviews</a>
+            <Link href="/visit" onClick={() => setMobileNavOpen(false)}>Visit</Link>
+            <a
+              href={phoneHref}
+              className="edem-nav-call-mobile"
+              onClick={() => setMobileNavOpen(false)}
+            >
+              <Phone size={14} aria-hidden="true" />
+              <span>Call {settings.phone}</span>
+            </a>
           </nav>
 
-          <button
-            className="edem-mobile-toggle"
-            type="button"
-            aria-label="Toggle Menu"
-            onClick={() => setMobileNavOpen((o) => !o)}
-          >
-            {mobileNavOpen ? "Close" : "Menu"}
-          </button>
+          <div className="edem-nav-actions">
+            <a href={phoneHref} className="edem-nav-call-btn">
+              <Phone size={14} aria-hidden="true" />
+              <span>{settings.phone}</span>
+            </a>
+            <button
+              type="button"
+              className="edem-nav-cart-btn"
+              onClick={() => setCartOpen(true)}
+              aria-label={`Open order cart (${cartItemCount} items)`}
+            >
+              <ShoppingBag size={16} aria-hidden="true" />
+              <span className="edem-nav-cart-label">Cart</span>
+              {cartItemCount > 0 && (
+                <span className="edem-nav-cart-badge">{cartItemCount}</span>
+              )}
+            </button>
+            <a
+              href={zomatoHref}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="edem-nav-order-btn"
+            >
+              Order Now
+            </a>
+            <button
+              type="button"
+              className="edem-mobile-toggle"
+              onClick={() => setMobileNavOpen((v) => !v)}
+              aria-label={mobileNavOpen ? "Close menu" : "Open menu"}
+              aria-expanded={mobileNavOpen}
+            >
+              {mobileNavOpen ? <X size={18} /> : <Menu size={18} />}
+            </button>
+          </div>
         </div>
       </header>
 
-      <main id="top">
-        <ScrollHeroVideo
-          restaurantName={settings.name}
-          videoSrc={videoSrc}
-          zomatoHref={zomatoHref}
-          swiggyHref={swiggyHref}
-          tableParam={tableParam}
-        />
-
-        {/* Signatures: Desktop Side-Slide Showcase (GIF-ready) vs Mobile Swipe Strip */}
-        <div id="signatures">
-          <SignatureScrollStage menu={menu} />
-
-          <section className="section mobile-only-signatures">
+      <main>
+        {tableParam && (
+          <div className="table-banner-wrap">
             <div className="container">
-              <div className="section-head" style={{ marginBottom: "1.25rem" }}>
-                <div>
-                  <div className="eyebrow">Chef&apos;s Signatures</div>
-                  <h2 className="section-title">Guest Bestsellers</h2>
-                </div>
-                <Link href="/menu" className="edem-link-subtle">
-                  Full Menu →
+              <div className="table-banner">
+                <span>
+                  Welcome to <strong>Table {tableParam}</strong> at {settings.name}.
+                </span>
+                <Link href={`/menu?table=${encodeURIComponent(tableParam)}`} className="btn btn-sm btn-light">
+                  Open Table {tableParam} QR Menu
                 </Link>
               </div>
-              <div className="mobile-sig-list">
-                {bestsellers.map((dish) => (
-                  <div key={dish.key} className="mobile-sig-row">
-                    <img src={dish.image} alt={dish.name} loading="lazy" />
-                    <div className="mobile-sig-info">
-                      <div style={{ display: "flex", alignItems: "center", gap: "0.4rem" }}>
-                        <span className="veg-mark" aria-hidden="true" />
-                        <strong>{dish.name}</strong>
-                      </div>
-                      <span>{dish.category}</span>
-                    </div>
-                    <strong className="mobile-sig-price">
-                      {formatINR(dish.variants[0]?.price ?? 0)}
-                    </strong>
-                  </div>
+            </div>
+          </div>
+        )}
+
+        {/* Scroll-Scrubbed & Framer Motion Hero Section */}
+        <ScrollHeroVideo
+          videoSrc={settings.heroVideoUrl || "/videos/hero-scroll.mp4"}
+          posterSrc="/images/hero-kadhai.webp"
+          zomatoHref={zomatoHref}
+          swiggyHref={swiggyHref}
+          phone={settings.phone}
+          phoneHref={phoneHref}
+          hours={settings.hours}
+        />
+
+        {/* Infinite Pure Veg Marquee Strip */}
+        <div className="veg-marquee-strip" aria-hidden="true">
+          <div className="veg-marquee-track">
+            {[0, 1, 2, 3].map((group) => (
+              <div key={group} className="veg-marquee-group">
+                {MARQUEE_PHRASES.map((phrase) => (
+                  <span key={`${group}-${phrase}`} className="veg-marquee-item">
+                    <span>{phrase}</span>
+                    <span className="veg-marquee-dot">•</span>
+                  </span>
                 ))}
               </div>
-            </div>
-          </section>
+            ))}
+          </div>
         </div>
 
-        {/* Curated Minimal Menu Preview */}
-        <section className="section edem-surface-alt reveal" id="menu">
+        {/* Guest Bestsellers Row BEFORE Full Menu */}
+        <section id="bestsellers" className="section bestsellers-section" aria-label="Guest Bestsellers">
           <div className="container">
-            <div className="section-head">
+            <motion.div
+              className="section-head"
+              initial={{ opacity: 0, y: 20 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={{ once: true, amount: 0.25 }}
+              transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
+            >
+              <div>
+                <div className="eyebrow">
+                  <span className="veg-mark" aria-hidden="true" /> Most Ordered Classics
+                </div>
+                <h2 className="section-title">Kitchen Bestsellers</h2>
+                <p className="section-desc">
+                  Our most loved signature curries, slow-simmered lentils, and saffron biryani prepared fresh every service.
+                </p>
+              </div>
+              <a
+                href={zomatoHref}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="edem-btn-primary-outline"
+              >
+                Order Bestsellers on Zomato →
+              </a>
+            </motion.div>
+
+            <div className="bestseller-grid">
+              {bestsellers.map((dish, idx) => (
+                <DishCard
+                  key={`best-${dish.key}`}
+                  dish={dish}
+                  index={idx}
+                  cart={cart}
+                  onAddToCart={addToCart}
+                  onUpdateCartQty={updateCartQty}
+                />
+              ))}
+            </div>
+          </div>
+        </section>
+
+        {/* Full Menu Explorer */}
+        <section className="section edem-surface-alt" id="menu">
+          <div className="container">
+            <motion.div
+              className="section-head"
+              initial={{ opacity: 0, y: 20 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={{ once: true, amount: 0.2 }}
+              transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
+            >
               <div>
                 <div className="eyebrow">
                   <span className="veg-mark" aria-hidden="true" /> Pure Vegetarian Menu
                 </div>
                 <h2 className="section-title">From the Kitchen</h2>
                 <p className="section-desc">
-                  Explore highlights below or open the full {groupedDishes.length}-dish menu with Quarter, Half &amp; Full portions.
+                  Explore all {groupedDishes.length} dishes across Quarter, Half &amp; Full portions.
                 </p>
               </div>
               <Link href="/menu" className="edem-btn-primary-outline">
                 Full Menu ({groupedDishes.length}) →
               </Link>
-            </div>
+            </motion.div>
 
             <div className="menu-toolbar">
               <div className="category-pills" role="tablist" aria-label="Menu categories">
@@ -255,7 +388,16 @@ export function CustomerWebsite() {
                   No dishes match your filter. Try another category or search term.
                 </p>
               ) : (
-                visibleMenu.map((dish) => <DishCard key={dish.key} dish={dish} />)
+                visibleMenu.map((dish, idx) => (
+                  <DishCard
+                    key={dish.key}
+                    dish={dish}
+                    index={idx}
+                    cart={cart}
+                    onAddToCart={addToCart}
+                    onUpdateCartQty={updateCartQty}
+                  />
+                ))
               )}
             </div>
 
@@ -276,22 +418,44 @@ export function CustomerWebsite() {
           </div>
         </section>
 
-        {/* Offers */}
-        <section className="section reveal" id="offers">
+        {/* Offers with Validity & Terms */}
+        <section className="section" id="offers">
           <div className="container">
-            <div className="section-head">
+            <motion.div
+              className="section-head"
+              initial={{ opacity: 0, y: 20 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={{ once: true, amount: 0.25 }}
+              transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
+            >
               <div>
                 <div className="eyebrow">Dining Privileges</div>
                 <h2 className="section-title">Offers &amp; Combos</h2>
               </div>
-            </div>
+            </motion.div>
             <div className="offers-grid">
-              {offers.map((offer) => (
-                <div key={offer.id} className="offer-card">
+              {offers.map((offer, idx) => (
+                <motion.div
+                  key={offer.id}
+                  className="offer-card"
+                  initial={{ opacity: 0, y: 20 }}
+                  whileInView={{ opacity: 1, y: 0 }}
+                  viewport={{ once: true, amount: 0.2 }}
+                  transition={{ duration: 0.45, delay: idx * 0.08 }}
+                >
                   <div>
                     <span className="offer-badge">{offer.badge}</span>
                     <h3>{offer.title}</h3>
                     <p>{offer.description}</p>
+                    <div className="offer-validity-box">
+                      <span className="offer-validity">
+                        <CalendarCheck2 size={13} aria-hidden="true" />
+                        <span>{offer.validity || "Valid till 31 Dec 2026"}</span>
+                      </span>
+                      <span className="offer-terms">
+                        {offer.terms || "Valid on dine-in & direct orders. One coupon per bill."}
+                      </span>
+                    </div>
                   </div>
                   <div className="coupon-row">
                     <span className="coupon-code">{offer.code}</span>
@@ -303,16 +467,25 @@ export function CustomerWebsite() {
                       Copy Code
                     </button>
                   </div>
-                </div>
+                </motion.div>
               ))}
             </div>
           </div>
         </section>
 
-        {/* Direct Order Banner */}
-        <section className="section edem-surface-alt reveal" id="order">
+        {/* Customer Reviews Marquee */}
+        <ReviewsSection />
+
+        {/* Direct Order Banner — tightened gap above Gallery */}
+        <section className="section section-order-compact edem-surface-alt" id="order">
           <div className="container">
-            <div className="order-banner">
+            <motion.div
+              className="order-banner"
+              initial={{ opacity: 0, y: 22 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={{ once: true, amount: 0.2 }}
+              transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
+            >
               <div>
                 <div className="eyebrow">Direct Delivery</div>
                 <h2>Order {settings.name} at Home</h2>
@@ -344,24 +517,34 @@ export function CustomerWebsite() {
                   <span>↗</span>
                 </a>
               </div>
-            </div>
+            </motion.div>
           </div>
         </section>
 
         {/* Gallery */}
-        <section className="section reveal" id="gallery">
+        <section className="section section-gallery-compact" id="gallery">
           <div className="container">
-            <div className="section-head">
+            <motion.div
+              className="section-head"
+              initial={{ opacity: 0, y: 20 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={{ once: true, amount: 0.25 }}
+              transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
+            >
               <div>
                 <div className="eyebrow">Culinary Craft</div>
                 <h2 className="section-title">Inside the Kitchen</h2>
               </div>
-            </div>
+            </motion.div>
             <div className="gallery-grid">
-              {DEFAULT_GALLERY.map((item) => (
-                <div
+              {DEFAULT_GALLERY.map((item, idx) => (
+                <motion.div
                   key={item.caption}
                   className="gallery-item"
+                  initial={{ opacity: 0, y: 18 }}
+                  whileInView={{ opacity: 1, y: 0 }}
+                  viewport={{ once: true, amount: 0.15 }}
+                  transition={{ duration: 0.45, delay: Math.min(idx * 0.06, 0.3) }}
                   onClick={() => setLightboxItem(item)}
                   role="button"
                   tabIndex={0}
@@ -371,92 +554,19 @@ export function CustomerWebsite() {
                 >
                   <img src={item.src} alt={item.caption} loading="lazy" />
                   <div className="gallery-caption">{item.caption}</div>
-                </div>
+                </motion.div>
               ))}
-            </div>
-          </div>
-        </section>
-
-        {/* Visit & QR */}
-        <section className="section edem-surface-alt reveal" id="visit">
-          <div className="container visit-grid">
-            <div>
-              <div className="eyebrow">Visit Us</div>
-              <h2 className="section-title" style={{ marginBottom: "1rem" }}>
-                Dine at {settings.name}
-              </h2>
-              <p className="edem-visit-details">
-                <strong>Address:</strong> {settings.address}
-                <br />
-                <strong>Hours:</strong> {settings.hours}
-                <br />
-                <strong>Phone:</strong> <a href={phoneHref}>{settings.phone}</a>
-                <br />
-                <strong>Instagram:</strong>{" "}
-                <a href={instagramHref} target="_blank" rel="noopener noreferrer">
-                  {instagramHandle} ↗
-                </a>
-              </p>
-              <div style={{ display: "flex", flexWrap: "wrap", gap: "0.75rem" }}>
-                <a className="edem-btn-sage" href={phoneHref}>
-                  <Phone size={15} aria-hidden="true" />
-                  Call Restaurant
-                </a>
-                <a
-                  className="edem-btn-subtle-outline"
-                  href={instagramHref}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  <Instagram size={15} aria-hidden="true" />
-                  Instagram
-                </a>
-                <Link href="/pos" className="edem-btn-subtle-outline">
-                  Staff POS &amp; KOT
-                </Link>
-              </div>
-            </div>
-
-            <div className="visit-card">
-              <div className="qr-frame">
-                <QrCodeSvg value={qrUrl} size={136} />
-              </div>
-              <div>
-                <div className="eyebrow" style={{ marginBottom: "0.25rem" }}>
-                  Table QR Menu
-                </div>
-                <h3
-                  style={{
-                    margin: "0 0 0.4rem",
-                    fontFamily: "var(--font-display), Georgia, serif",
-                    fontSize: "1.55rem"
-                  }}
-                >
-                  Scan for Digital Menu
-                </h3>
-                <p style={{ margin: "0 0 0.85rem", fontSize: "0.86rem", color: "var(--ink-muted)" }}>
-                  Customers scan this QR at any table to open the formatted menu immediately.
-                </p>
-                <div style={{ display: "flex", flexWrap: "wrap", gap: "0.9rem" }}>
-                  <Link href="/menu" className="edem-link-subtle">
-                    Preview QR Menu →
-                  </Link>
-                  <Link href="/pos?tab=qr" className="edem-link-accent">
-                    Print Table QR Cards →
-                  </Link>
-                </div>
-              </div>
             </div>
           </div>
         </section>
       </main>
 
-      {/* Footer */}
+      {/* Public Footer (no POS links) */}
       <footer className="site-footer">
         <div className="container footer-inner">
           <div className="footer-brand">
             <span className="edem-brand-crest">
-              <img src={logoSrc} alt={`${settings.name} logo`} />
+              <img src={logoSrc} alt={`${settings.name} logo`} loading="lazy" />
             </span>
             <div>
               <strong
@@ -468,14 +578,18 @@ export function CustomerWebsite() {
               >
                 {settings.name}
               </strong>
-              <div style={{ fontSize: "0.8rem", marginTop: "0.2rem" }}>
-                {settings.phone} • FSSAI Lic. {settings.fssai}
+              <div className="footer-meta-lines">
+                <span>{settings.address}</span>
+                <span>Hours: {settings.hours} • Phone: {settings.phone} • FSSAI Lic. {settings.fssai}</span>
               </div>
             </div>
           </div>
           <div className="footer-links">
             <Link href="/menu">Digital Menu</Link>
+            <Link href="/about">About Us</Link>
+            <Link href="/visit">Visit Us</Link>
             <a href="#offers">Offers</a>
+            <a href="#reviews">Reviews</a>
             <a href={instagramHref} target="_blank" rel="noopener noreferrer">
               {instagramHandle}
             </a>
@@ -485,37 +599,81 @@ export function CustomerWebsite() {
             <a href={swiggyHref} target="_blank" rel="noopener noreferrer">
               Swiggy
             </a>
-            <Link href="/pos">Staff POS &amp; KOT</Link>
           </div>
         </div>
-        <div className="container footer-bottom-pureveg">
-          <span className="veg-mark" aria-hidden="true" />
-          <span>{settings.tagline}</span>
+        <div className="container footer-bottom-bar">
+          <span className="footer-bottom-pureveg">
+            <span className="veg-mark" aria-hidden="true" />
+            <span>{settings.tagline}</span>
+          </span>
+          <span className="footer-copyright">
+            © 2026 {settings.name}. All rights reserved.
+          </span>
         </div>
       </footer>
 
-      {/* Mobile Sticky Bottom Bar */}
-      <div className="mobile-order-bar" aria-label="Quick mobile actions">
-        <Link href="/menu" className="btn btn-sm btn-outline-light">
-          Menu
-        </Link>
-        <a
-          className="btn btn-sm btn-zomato"
-          href={zomatoHref}
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          Zomato
-        </a>
-        <a
-          className="btn btn-sm btn-swiggy"
-          href={swiggyHref}
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          Swiggy
-        </a>
-      </div>
+      {/* Mobile Sticky Bottom Bar: Call / WhatsApp / Order on Zomato (hidden when Cart Bar is active) */}
+      {cartItemCount === 0 && (
+        <div className="mobile-order-bar" aria-label="Quick mobile actions">
+          <a href={phoneHref} className="mobile-bar-btn mobile-bar-call">
+            <Phone size={15} aria-hidden="true" />
+            <span>Call</span>
+          </a>
+          <a
+            href={whatsappHref}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="mobile-bar-btn mobile-bar-whatsapp"
+          >
+            <MessageCircle size={15} aria-hidden="true" />
+            <span>WhatsApp</span>
+          </a>
+          <a
+            className="mobile-bar-btn mobile-bar-zomato"
+            href={zomatoHref}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            <span>Order on Zomato</span>
+          </a>
+        </div>
+      )}
+
+      <FloatingCartBar
+        itemCount={cartItemCount}
+        subtotal={cartSubtotal}
+        onOpenCart={() => setCartOpen(true)}
+      />
+
+      <CartDrawer
+        open={cartOpen}
+        onClose={() => setCartOpen(false)}
+        cart={cart}
+        offers={offers}
+        settings={settings}
+        defaultTableNo={tableParam}
+        onUpdateQty={updateCartQty}
+        onUpdateInstruction={updateCartInstruction}
+        onRemoveItem={removeFromCart}
+        onClearCart={clearCart}
+        onPlaceOrder={(order) => {
+          addOrder(order);
+          showToast(`Order ${order.billNo} placed!`);
+        }}
+        onOpenTicket={(order, mode) => {
+          setCartOpen(false);
+          setTicketPreview({ order, mode });
+        }}
+      />
+
+      {ticketPreview && (
+        <PrintTicketModal
+          mode={ticketPreview.mode}
+          order={ticketPreview.order}
+          settings={settings}
+          onClose={() => setTicketPreview(null)}
+        />
+      )}
 
       {/* Gallery Lightbox */}
       {lightboxItem && (

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useSyamStore } from "@/hooks/useSyamStore";
 import { KotBillingPanel } from "./KotBillingPanel";
 import { MenuManagerPanel } from "./MenuManagerPanel";
@@ -29,6 +29,15 @@ export function PosWorkspace() {
     }
   }, [initialTab]);
 
+  const pendingKotCount = useMemo(
+    () =>
+      store.orders.filter((o) => {
+        const st = o.status || "New";
+        return st === "New" || st === "Preparing";
+      }).length,
+    [store.orders]
+  );
+
   return (
     <>
       <header className="pos-topbar no-print">
@@ -46,7 +55,7 @@ export function PosWorkspace() {
         <div className="pos-tabs" role="tablist">
           {(
             [
-              ["pos", "KOT & Billing"],
+              ["pos", pendingKotCount > 0 ? `KOT & Billing (${pendingKotCount})` : "KOT & Billing"],
               ["menu", "Menu Manager"],
               ["qr", "Table QR Cards"],
               ["settings", "Zomato, Swiggy & GST"]
@@ -85,6 +94,9 @@ export function PosWorkspace() {
             offers={store.offers}
             orders={store.orders}
             onSaveOrder={store.addOrder}
+            onUpdateOrderStatus={store.updateOrderStatus}
+            onAppendKot={store.appendKotToOrder}
+            onCombineTableOrders={store.combineTableOrders}
             onClearOrders={store.clearOrders}
           />
         )}

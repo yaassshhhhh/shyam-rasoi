@@ -9,7 +9,7 @@ interface SyamLogoProps {
 }
 
 export function SyamLogo({
-  name = "Syam Rasoi",
+  name = "Shyam Rasoi",
   subtitle = "Pure Veg Kitchen",
   logoSrc = "/images/logo.jpg",
   theme = "dark",

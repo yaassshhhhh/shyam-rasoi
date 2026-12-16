@@ -6,6 +6,7 @@ import {
 } from "@/data/defaults";
 import type {
   BackupBundle,
+  CartItem,
   MenuItem,
   Offer,
   OrderRecord,
@@ -13,12 +14,14 @@ import type {
 } from "@/types/restaurant";
 
 const KEYS = {
-  MENU: "syam_rasoi_menu_v4",
+  MENU: "syam_rasoi_menu_v5",
   CATEGORIES: "syam_rasoi_categories_v3",
-  SETTINGS: "syam_rasoi_settings_v5",
-  OFFERS: "syam_rasoi_offers_v3",
+  SETTINGS: "syam_rasoi_settings_v6",
+  OFFERS: "syam_rasoi_offers_v4",
   ORDERS: "syam_rasoi_orders_v3",
-  SEQ: "syam_rasoi_order_seq_v3"
+  CART: "syam_rasoi_cart_v1",
+  BILL_SEQ: "syam_rasoi_bill_seq_v1",
+  KOT_SEQ: "syam_rasoi_kot_seq_v1"
 } as const;
 
 export const STORE_SYNC_EVENT = "syam-rasoi-store-sync";
@@ -52,6 +55,18 @@ function writeJSON<T>(key: string, value: T): boolean {
     console.error("Failed to save to localStorage:", err);
     return false;
   }
+}
+
+function getMaxExistingBillNum(orders: OrderRecord[]): number {
+  let maxNum = 1000;
+  for (const o of orders) {
+    const match = /^SR-(\d+)$/i.exec(o.billNo || "");
+    if (match) {
+      const n = Number(match[1]);
+      if (Number.isFinite(n) && n > maxNum) maxNum = n;
+    }
+  }
+  return maxNum;
 }
 
 export const syamStorage = {
@@ -88,25 +103,48 @@ export const syamStorage = {
     return writeJSON(KEYS.OFFERS, offers);
   },
 
+  getCart(): CartItem[] {
+    return readJSON<CartItem[]>(KEYS.CART, []);
+  },
+
+  saveCart(cart: CartItem[]): boolean {
+    return writeJSON(KEYS.CART, cart);
+  },
+
+  clearCart(): boolean {
+    return writeJSON(KEYS.CART, []);
+  },
+
   getOrders(): OrderRecord[] {
     return readJSON<OrderRecord[]>(KEYS.ORDERS, []);
   },
 
   saveOrders(orders: OrderRecord[]): boolean {
-    return writeJSON(KEYS.ORDERS, orders.slice(0, 50));
+    return writeJSON(KEYS.ORDERS, orders.slice(0, 250));
   },
 
-  nextOrderNumbers(): { kotNo: string; billNo: string } {
+  nextKotNumber(): string {
     const today = new Date().toISOString().slice(0, 10).replace(/-/g, "");
-    const seqState = readJSON<{ date: string; seq: number }>(KEYS.SEQ, {
+    const seqState = readJSON<{ date: string; seq: number }>(KEYS.KOT_SEQ, {
       date: today,
       seq: 0
     });
     const nextSeq = seqState.date === today ? seqState.seq + 1 : 1;
-    writeJSON(KEYS.SEQ, { date: today, seq: nextSeq });
+    writeJSON(KEYS.KOT_SEQ, { date: today, seq: nextSeq });
+    return `KOT-${String(nextSeq).padStart(3, "0")}`;
+  },
+
+  nextOrderNumbers(): { kotNo: string; billNo: string } {
+    const existingOrders = this.getOrders();
+    const maxBill = getMaxExistingBillNum(existingOrders);
+    const savedBillSeq = readJSON<number>(KEYS.BILL_SEQ, 1000);
+    const nextBill = Math.max(savedBillSeq, maxBill) + 1;
+    writeJSON(KEYS.BILL_SEQ, nextBill);
+
+    const kotNo = this.nextKotNumber();
     return {
-      kotNo: `KOT-${String(nextSeq).padStart(3, "0")}`,
-      billNo: `SR-${today.slice(2)}-${String(nextSeq).padStart(3, "0")}`
+      kotNo,
+      billNo: `SR-${nextBill}`
     };
   },
 
